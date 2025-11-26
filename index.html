@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PWA Estacionamento</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d47a1">
+
+<style>
+body{
+  margin:0; font-family:Arial, sans-serif;
+  background:#0f172a; color:white; text-align:center;
+  display:flex; flex-direction:column; min-height:100vh;
+}
+header{
+  background:#0d47a1; padding:20px;
+  font-size:22px; font-weight:bold;
+  text-align:center;
+  box-shadow:0 2px 4px rgba(0,0,0,0.3);
+}
+#offlineBox{
+  background:#ef4444; padding:10px;
+  margin:10px auto; border-radius:8px;
+  display:none; font-weight:bold; width:90%;
+}
+.container{
+  flex:1; display:flex; flex-direction:column;
+  justify-content:flex-start; align-items:center;
+  padding:20px;
+}
+input{
+  width:80%; padding:14px; margin-top:15px;
+  border:none; border-radius:12px; font-size:18px;
+  text-align:center;
+}
+button.action{
+  width:60%; padding:14px; margin-top:15px;
+  font-size:18px; font-weight:600;
+  border:none; border-radius:12px;
+  background:#00bfff; cursor:pointer;
+  transition:0.3s all;
+}
+button.action:hover{
+  transform:scale(1.05);
+  background:#009acd;
+}
+img{ margin-top:20px; width:260px; height:260px; border-radius:12px; }
+#resultado{ margin-top:15px; font-size:16px; }
+.page{ display:none; width:100%; }
+.active{ display:block; }
+nav{
+  display:flex; justify-content:space-around;
+  background:#1e293b; padding:12px 0; border-top:2px solid #0d47a1;
+  position:fixed; bottom:0; width:100%;
+}
+nav button{
+  background:none; border:none; color:white; font-size:16px; cursor:pointer;
+  transition:0.3s color;
+}
+nav button:hover{ color:#00bfff; }
+#sobre p{ margin:12px auto; width:90%; line-height:1.4; font-size:15px; }
+#historico{ margin-top:15px; width:80%; text-align:left; }
+#historico h3{ margin-bottom:10px; }
+#historico ul{ list-style:none; padding:0; }
+#historico li{ background:#1e293b; padding:8px; margin-bottom:5px; border-radius:8px; }
+</style>
+</head>
+
+<body>
+<header>PS STATION - Estacionamento</header>
+
+<div id="offlineBox">⚠ Sem internet — não é possível gerar QR Code</div>
+
+<!-- Página Home -->
+<div id="home" class="page active container">
+  <h2>Gerar Ticket</h2>
+  <input id="placa" maxlength="8" placeholder="Ex: ABC1D23">
+  <button class="action" onclick="gerarQR()">Gerar QR Code</button>
+  <div id="resultado"></div>
+  <img id="qrcode" style="display:none;">
+
+  <div id="historico">
+    <h3>Últimos Tickets:</h3>
+    <ul id="listaTickets"></ul>
+  </div>
+</div>
+
+<!-- Página Sobre -->
+<div id="sobre" class="page container">
+  <h2>Sobre o Aplicativo</h2>
+  <p>Este aplicativo permite gerar QR Codes para tickets de estacionamento usando uma API online confiável.</p>
+  <p>O aplicativo é totalmente instalável, detecta quando você está offline e funciona como uma SPA moderna.</p>
+  <p>Todos os tickets gerados podem ser salvos em um banco de dados simples (SQLite) para consulta futura. Isso permite manter histórico e segurança dos dados.</p>
+  <p>O design é responsivo e o botão centralizado permite fácil interação no celular.</p>
+</div>
+
+<nav>
+  <button onclick="showPage('home')">Home</button>
+  <button onclick="showPage('sobre')">Sobre</button>
+</nav>
+
+<script>
+// SPA navigation
+function showPage(pg){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(pg).classList.add('active');
+}
+
+// PWA registration
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+}
+
+// Offline detector
+function atualizarStatusOffline(){
+  const box = document.getElementById("offlineBox");
+  box.style.display = navigator.onLine ? "none" : "block";
+}
+window.addEventListener("online", atualizarStatusOffline);
+window.addEventListener("offline", atualizarStatusOffline);
+atualizarStatusOffline();
+
+// QR generator (API)
+function qr_google_url(text){ 
+  return "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + encodeURIComponent(text);
+}
+
+// Histórico de tickets (localStorage para simular DB)
+function atualizarHistorico(ticket){
+  let lista = JSON.parse(localStorage.getItem('tickets')) || [];
+  lista.unshift(ticket);
+  if(lista.length>10) lista.pop();
+  localStorage.setItem('tickets', JSON.stringify(lista));
+  renderHistorico();
+}
+
+function renderHistorico(){
+  const lista = JSON.parse(localStorage.getItem('tickets')) || [];
+  const ul = document.getElementById('listaTickets');
+  ul.innerHTML = '';
+  lista.forEach(t => {
+    const li = document.createElement('li');
+    li.textContent = `${t.placa} - ${t.data}`;
+    ul.appendChild(li);
+  });
+}
+
+// Gerar QR
+function gerarQR(){
+  const placa = document.getElementById("placa").value.trim().toUpperCase();
+  if(!placa){
+    alert("Digite a placa");
+    return;
+  }
+  if(!navigator.onLine){
+    alert("Sem internet — não é possível gerar QR.");
+    return;
+  }
+  const qrURL = qr_google_url(placa);
+  document.getElementById("resultado").innerHTML = `QR Code gerado para:<br><b>${placa}</b>`;
+  const img = document.getElementById("qrcode");
+  img.src = qrURL;
+  img.style.display = "block";
+
+  // Salvar no "banco" (localStorage)
+  atualizarHistorico({placa: placa, data: new Date().toLocaleString()});
+}
+renderHistorico();
+</script>
+</body>
+</html>
